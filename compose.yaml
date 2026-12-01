@@ -33,7 +33,9 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
 
   dashboard:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.1
+    build:
+      context: .
+      dockerfile_inline: FROM mcr.microsoft.com/dotnet/aspire-dashboard:13.1
     environment:
       DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
     ports:

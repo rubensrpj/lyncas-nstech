@@ -4,7 +4,7 @@ API de pedidos em .NET 10. O Docker inicia a API, o PostgreSQL 17 e o Aspire Das
 
 ## 1. Prepare o ambiente
 
-Use Docker com Compose e contêineres Linux. No Linux, você pode usar o Docker Engine com o plugin Compose. No macOS ou Windows, o Docker Desktop já inclui o Compose. Abra um terminal e entre na pasta do projeto. Se for o primeiro acesso, clone o repositório com os comandos abaixo. [Instalação por sistema operacional](https://docs.docker.com/compose/install/)
+Use Docker com Compose 2.17 ou superior e contêineres Linux. No Linux, você pode usar o Docker Engine com o plugin Compose. No macOS ou Windows, o Docker Desktop já inclui o Compose. Abra um terminal e entre na pasta do projeto. Se for o primeiro acesso, clone o repositório com os comandos abaixo. [Instalação por sistema operacional](https://docs.docker.com/compose/install/)
 
 ```sh
 git clone https://github.com/rubensrpj/lyncas-nstech.git
@@ -50,26 +50,6 @@ A API aguarda o banco e aplica as migrations automaticamente. Use estes endereç
 | Ver as requisições e o tempo gasto no banco | [Abrir Traces no Aspire](http://localhost:18888/traces) |
 
 Se definiu `NSTECH_API_PORT=8081` na etapa 2, abra o [Scalar na porta 8081](http://localhost:8081/scalar/). O caminho `/api/v1` sozinho retorna `404`. Ele é o prefixo de rotas como `GET /api/v1/orders`. Para investigar falhas na inicialização, use `docker compose logs --tail 100 api db dashboard`.
-
-<details>
-<summary>O Docker mostrou <code>EOF</code> no Aspire e <code>Interrupted</code> no PostgreSQL</summary>
-
-A conexão com o registro da Microsoft foi encerrada enquanto o Docker consultava a imagem do Aspire. O Compose interrompeu a outra transferência. Na pasta do projeto, execute um comando por vez e aguarde cada download terminar.
-
-```sh
-docker compose pull db
-docker compose pull dashboard
-docker compose up -d --build
-```
-
-Se apenas `docker compose pull dashboard` continuar retornando `EOF`, o BuildKit também pode buscar a imagem oficial e carregá-la no Docker local. Depois, repita a inicialização.
-
-```sh
-echo "FROM mcr.microsoft.com/dotnet/aspire-dashboard:13.1" | docker buildx build --load -t mcr.microsoft.com/dotnet/aspire-dashboard:13.1 -
-docker compose up -d --build
-```
-
-</details>
 
 ## 4. Faça login
 
