@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Modules/Customers/Nstech.Modules.Customers.csproj" />
+    <ProjectReference Include="../Modules/Identity/Nstech.Modules.Identity.csproj" />
+    <ProjectReference Include="../Modules/Orders/Nstech.Modules.Orders.csproj" />
+    <ProjectReference Include="../Modules/Catalog/Nstech.Modules.Catalog.csproj" />
+    <ProjectReference Include="../Modules/Inventory/Nstech.Modules.Inventory.csproj" />
+    <PackageReference Include="Asp.Versioning.Http" />
+    <PackageReference Include="Asp.Versioning.OpenApi" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Npgsql.OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="Scalar.AspNetCore" />
+  </ItemGroup>
+</Project>

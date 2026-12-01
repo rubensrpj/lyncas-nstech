@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modules/Orders/Nstech.Modules.Orders.csproj" />
+    <ProjectReference Include="../../src/Modules/Inventory/Nstech.Modules.Inventory.csproj" />
+  </ItemGroup>
+</Project>

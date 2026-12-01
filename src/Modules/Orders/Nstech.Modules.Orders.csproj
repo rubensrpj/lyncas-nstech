@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../Shared/Nstech.Shared.csproj" />
+    <ProjectReference Include="../Catalog/Nstech.Modules.Catalog.csproj" />
+    <ProjectReference Include="../Inventory/Nstech.Modules.Inventory.csproj" />
+  </ItemGroup>
+</Project>

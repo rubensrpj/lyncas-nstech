@@ -1,0 +1,161 @@
+# Abra em um cliente .http compatível com requisições nomeadas e execute uma seção por vez, de cima para baixo.
+# O roteiro cria um cliente comercial, uma conta, um produto e um pedido. Ele usa os IDs das respostas.
+# O pedido de teste pertence a cliente.a. Ao final, o pedido fica cancelado, a conta e o cliente de exemplo
+# são excluídos e o produto de exemplo fica arquivado. Use um banco de demonstração.
+@baseUrl = http://localhost:8080
+@api = {{baseUrl}}/api/v1
+
+### Liveness — 200 quando o processo estiver respondendo
+GET {{baseUrl}}/health/live
+
+### Readiness — aguarde 200 Healthy antes de continuar
+GET {{baseUrl}}/health/ready
+
+### Auth — admin de demonstração para as operações administrativas
+# @name adminLogin
+POST {{api}}/auth/token
+Content-Type: application/json
+
+{"username":"admin","password":"administrador123"}
+
+### Auth — cliente de demonstração para o pedido
+# @name customerLogin
+POST {{api}}/auth/token
+Content-Type: application/json
+
+{"username":"cliente.a","password":"OrderDemo-ClienteA!2026"}
+
+### Customers — obter o customerId da conta autenticada
+# @name customers
+GET {{api}}/customers
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Customers — criar um cadastro comercial independente
+# @name newCustomer
+POST {{api}}/customers
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"name":"Transportadora Sul"}
+
+### Customers — consultar o cadastro por customerId
+GET {{api}}/customers/{{newCustomer.response.body.$.customerId}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Customers — alterar o nome comercial
+PUT {{api}}/customers/{{newCustomer.response.body.$.customerId}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"name":"Transportadora Sul Ltda."}
+
+### Users — criar uma conta Customer vinculada ao cadastro comercial
+# @name createUser
+POST {{api}}/users
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"username":"cliente.exemplo","role":"Customer","password":"Senha de exemplo para trocar","customerId":"{{newCustomer.response.body.$.customerId}}"}
+
+### Users — listar contas, página 1
+GET {{api}}/users?page=1&pageSize=20
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Users — consultar pelo id da conta
+GET {{api}}/users/{{createUser.response.body.$.id}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Users — renomear a conta, mantendo senha e vínculo
+PUT {{api}}/users/{{createUser.response.body.$.id}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"username":"cliente.renomeado","role":"Customer"}
+
+### Currencies — consultar os códigos disponíveis
+GET {{api}}/currencies
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Products — abrir o produto com 10 unidades disponíveis
+# @name newProduct
+POST {{api}}/products
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"name":"Palete","unitPrice":24.50,"currency":"BRL","initialQuantity":10}
+
+### Products — alterar o preço para BRL 25,00
+PUT {{api}}/products/{{newProduct.response.body.$.productId}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{"name":"Palete","unitPrice":25.00,"currency":"BRL"}
+
+### Products — listar o catálogo ativo
+GET {{api}}/products
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Products — consultar o produto pelo ID
+# @name product
+GET {{api}}/products/{{newProduct.response.body.$.productId}}
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Inventory — saldo inicial esperado de 10
+GET {{api}}/stock?productId={{product.response.body.$.productId}}
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Orders — criar pedido Placed de BRL 50,00 para cliente.a
+# @name createOrder
+POST {{api}}/orders
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customers.response.body.$[0].customerId}}",
+  "currency": "{{product.response.body.$.currency}}",
+  "items": [{"productId":"{{product.response.body.$.productId}}","quantity":2}]
+}
+
+### Orders — confirmar com o token de administrador
+POST {{api}}/orders/{{createOrder.response.body.$.id}}/confirm
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Orders — repetir a confirmação, com o mesmo resultado
+POST {{api}}/orders/{{createOrder.response.body.$.id}}/confirm
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Inventory — saldo esperado de 8 após duas confirmações
+GET {{api}}/stock?productId={{product.response.body.$.productId}}
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Orders — listar resumos confirmados do próprio cliente
+GET {{api}}/orders?customerId={{customers.response.body.$[0].customerId}}&status=Confirmed&page=1&pageSize=20
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Orders — consultar cabeçalho e itens do pedido
+GET {{api}}/orders/{{createOrder.response.body.$.id}}
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Orders — cancelar com o token do titular do pedido
+POST {{api}}/orders/{{createOrder.response.body.$.id}}/cancel
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Orders — repetir o cancelamento, mantendo o pedido Canceled
+POST {{api}}/orders/{{createOrder.response.body.$.id}}/cancel
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Inventory — saldo final esperado de 10
+GET {{api}}/stock?productId={{product.response.body.$.productId}}
+Authorization: Bearer {{customerLogin.response.body.$.accessToken}}
+
+### Users — excluir a conta criada neste roteiro
+DELETE {{api}}/users/{{createUser.response.body.$.id}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Customers — excluir o cadastro comercial agora sem contas ou pedidos
+DELETE {{api}}/customers/{{newCustomer.response.body.$.customerId}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Products — arquivar o produto do roteiro
+DELETE {{api}}/products/{{newProduct.response.body.$.productId}}
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

@@ -1,0 +1,35 @@
+<Solution>
+  <Folder Name="/src/Modules/Customers/">
+    <Project Path="src/Modules/Customers/Nstech.Modules.Customers.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Nstech.Shared.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Orders/">
+    <Project Path="src/Modules/Orders/Nstech.Modules.Orders.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/Nstech.Modules.Catalog.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Inventory/">
+    <Project Path="src/Modules/Inventory/Nstech.Modules.Inventory.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Nstech.Modules.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Host/Nstech.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/Orders/">
+    <Project Path="tests/Modules/Orders/Application/Nstech.Modules.Orders.Application.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Domain/">
+    <Project Path="tests/Domain/Nstech.Domain.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/">
+    <Project Path="tests/Architecture/Nstech.Architecture.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/Nstech.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

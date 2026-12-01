@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nstech
+      POSTGRES_PASSWORD: ${NSTECH_DB_PASSWORD:-nstech-local-only}
+      POSTGRES_DB: nstech
+    ports:
+      - "127.0.0.1:${NSTECH_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nstech", "-d", "nstech"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NSTECH_API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Main: "Host=db;Database=nstech;Username=nstech;Password=${NSTECH_DB_PASSWORD:-nstech-local-only}"
+      Auth__SeedDemoUsers: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${NSTECH_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+
+  dashboard:
+    profiles: [observability]
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.1
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:${NSTECH_DASHBOARD_PORT:-18888}:18888"
+      - "127.0.0.1:${NSTECH_OTLP_PORT:-4317}:18889"
+
+volumes:
+  postgres_data:
