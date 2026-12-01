@@ -1,177 +1,110 @@
 # Order Service
 
-API REST de pedidos em C# e .NET 10. Um pedido nasce em `Placed` com os preços do catálogo. A confirmação baixa o estoque e o cancelamento devolve as unidades de um pedido confirmado. A aplicação também permite manter clientes comerciais, produtos e contas de acesso pelo Scalar.
+API de pedidos em .NET 10. O Docker inicia a API, o PostgreSQL 17 e o Aspire Dashboard para acompanhar as requisições.
 
-## Subir com Docker
+## 1. Prepare o ambiente
 
-Na pasta que contém [compose.yaml](compose.yaml), execute os comandos abaixo. O pré-requisito é Docker com Docker Compose. O SDK do .NET é necessário para executar a API ou os testes diretamente na máquina.
+Use Docker com Compose e contêineres Linux. No Linux, você pode usar o Docker Engine com o plugin Compose. No macOS ou Windows, o Docker Desktop já inclui o Compose. Abra um terminal e entre na pasta do projeto. Se for o primeiro acesso, clone o repositório com os comandos abaixo. [Instalação por sistema operacional](https://docs.docker.com/compose/install/)
 
-```powershell
+```sh
+git clone https://github.com/rubensrpj/lyncas-nstech.git
+cd lyncas-nstech
+```
+
+## 2. Renomeie o arquivo de exemplo e confira os valores
+
+Na pasta que contém `compose.yaml`, renomeie [.env.example](.env.example) para **`.env`**. Faça isso na primeira configuração. Se já tiver um `.env`, abra o arquivo existente.
+
+| Terminal | Comando para renomear |
+|---|---|
+| Linux ou macOS | `mv -i .env.example .env` |
+| Windows (PowerShell) | `Rename-Item .env.example .env` |
+
+Abra o `.env` no seu editor. Por padrão, a API usa a porta **8080**, o PostgreSQL a **5432**, o Aspire a **18888** e a telemetria a **4317**. Mantenha esses valores ou edite o que precisar. O exemplo abaixo muda as portas da API e do banco e define a validade do token em 30 minutos.
+
+```dotenv
+NSTECH_API_PORT=8081
+NSTECH_DB_PORT=5433
+Jwt__ExpirationMinutes=30
+```
+
+A senha inicial do PostgreSQL é `nstech-local-only`. Se quiser outra em um banco novo, ajuste `NSTECH_DB_PASSWORD` agora. Um volume existente conserva a senha usada na criação. Salve o `.env` antes de continuar.
+
+## 3. Suba os serviços e abra o Scalar
+
+Com o `.env` pronto, execute na mesma pasta. O Compose lê o arquivo automaticamente.
+
+```sh
 docker compose up -d --build
 docker compose ps
-Invoke-RestMethod http://localhost:8080/health/ready
 ```
 
-O Compose inicia o **PostgreSQL 17** e a **API**. O banco passa pelo `pg_isready` antes de a API iniciar. O host aplica as migrations na inicialização. Quando a prontidão retornar `Healthy`, abra o [Scalar](http://localhost:8080/scalar/). O contrato consumido pelo Scalar está no [OpenAPI v1](http://localhost:8080/openapi/v1.json).
+O comando `docker compose ps` mostra três serviços: **`api`** (imagem construída do código), **`db`** (`postgres:17-alpine`) e **`dashboard`** (Aspire). Para listar as imagens usadas pelo projeto, execute `docker compose config --images`. Já `docker image ls` lista todas as imagens armazenadas na máquina, inclusive as de outros projetos e de testes anteriores.
 
-| Serviço local | Endereço padrão | Uso |
-|---|---|---|
-| API | `http://localhost:8080/api/v1` | Rotas de negócio |
-| PostgreSQL | `localhost:5432` | Banco `nstech`, usuário `nstech`, senha padrão local `nstech-local-only` |
-| Aspire Dashboard, perfil opcional | [Como ativar o painel](#ativar-o-aspire-dashboard) | O comando inicial sobe a API e o banco. O perfil `observability` acrescenta o painel na porta 18888. |
+A API aguarda o banco e aplica as migrations automaticamente. Use estes endereços com as portas padrão.
 
-Para ver o motivo de uma falha na inicialização, use `docker compose logs --tail 100 api db`. Para encerrar, use `docker compose down`. O volume `postgres_data` guarda usuários, pedidos e saldos entre execuções.
+| Para quê | Endereço |
+|---|---|
+| Ver se a aplicação está pronta | [Prontidão](http://localhost:8080/health/ready) — aguarde `Healthy` |
+| Fazer login e testar pedidos | [Abrir o Scalar](http://localhost:8080/scalar/) |
+| Ver as requisições e o tempo gasto no banco | [Abrir Traces no Aspire](http://localhost:18888/traces) |
 
-## Contas de demonstração
+Se definiu `NSTECH_API_PORT=8081` na etapa 2, abra o [Scalar na porta 8081](http://localhost:8081/scalar/). O caminho `/api/v1` sozinho retorna `404`. Ele é o prefixo de rotas como `GET /api/v1/orders`. Para investigar falhas na inicialização, use `docker compose logs --tail 100 api db dashboard`.
 
-**Login de administrador no ambiente local** — usuário `admin` e senha `administrador123`. No Scalar, abra **Auth → POST /api/v1/auth/token**, envie o JSON abaixo, copie apenas o valor de `accessToken` e cole-o no campo **Bearer** da autenticação. No cabeçalho HTTP, o formato é `Authorization: Bearer <accessToken>`.
+## 4. Faça login
+
+No Scalar, abra **Auth → POST /api/v1/auth/token** e envie o JSON abaixo.
 
 ```json
-{"username":"admin","password":"administrador123"}
+{ "username": "admin", "password": "administrador123" }
 ```
 
-| Usuário | Senha de demonstração | Papel | Cliente vinculado (`customerId`) |
-|---|---|---|---|
-| `admin` | `administrador123` | `Admin` | Nenhum |
-| `cliente.a` | `OrderDemo-ClienteA!2026` | `Customer` | `c7d3f500-1cc0-4c3a-88f2-3a0acdc2e6a1` |
-| `cliente.b` | `OrderDemo-ClienteB!2026` | `Customer` | `c7d3f500-1cc0-4c3a-88f2-3a0acdc2e6b2` |
+Copie o `accessToken` da resposta e cole no campo de autenticação **Bearer** do Scalar. Para conferir o acesso, execute `GET /api/v1/customers`. Faça login novamente se reiniciar a API com a chave padrão de desenvolvimento.
 
-O Compose usa `Development` com `Auth:SeedDemoUsers=true`. Essas contas são criadas quando a tabela de usuários está vazia. Um volume já inicializado preserva suas senhas. A chave JWT padrão de desenvolvimento é gerada a cada inicialização da API. Faça novo login após reiniciar ou alterar a conta.
+### Contas de demonstração
 
-## Usuário, cliente e permissões
-
-**Users** mantém quem faz login. **Customers** mantém quem compra. Por exemplo, uma transportadora pode ter um cadastro comercial e duas pessoas com logins próprios. O `id` de **Users** identifica uma dessas contas. O `customerId` de **Customers** identifica a transportadora nos pedidos. Para relacioná-los, crie o cliente e informe o `customerId` em `POST /users`. Ao cadastrar uma conta `Customer` sem esse campo, a API cria o cliente comercial na mesma transação.
-
-| Operação | `Admin` | `Customer` |
+| Usuário | Senha local | Acesso |
 |---|---|---|
-| Gerenciar contas em Users | Todas | Sem acesso |
-| Consultar clientes em Customers | Todos | Seu próprio cadastro |
-| Criar, atualizar ou excluir clientes e produtos | Permitido | Sem acesso |
-| Consultar produtos, moedas e saldo de estoque | Permitido | Permitido |
-| Criar, listar, consultar ou cancelar pedidos | Qualquer cliente | Apenas pedidos do seu `customerId` |
-| Confirmar pedidos | Permitido | Sem acesso |
+| `admin` | `administrador123` | `Admin` — gerencia cadastros e pode confirmar qualquer pedido |
+| `cliente.a` | `OrderDemo-ClienteA!2026` | `Customer` — cria, consulta e cancela os pedidos do cliente A |
+| `cliente.b` | `OrderDemo-ClienteB!2026` | `Customer` — mesmas permissões, para o cliente B |
 
-## Testar um pedido do início ao fim
+## 5. Teste um pedido
 
-No Scalar, com o token do admin, consulte **Customers**, **Products** e **Inventory**. Copie o `customerId` do comprador e o `productId` de um produto com saldo. Use a moeda do próprio produto. O roteiro abaixo usa o catálogo de demonstração e pode ser executado em um único terminal PowerShell.
+Com o token do admin, use as rotas abaixo no Scalar. Todas têm o prefixo `/api/v1`.
 
-```powershell
-$api = 'http://localhost:8080/api/v1'
-$login = Invoke-RestMethod -Method Post -Uri "$api/auth/token" -ContentType 'application/json' -Body '{"username":"admin","password":"administrador123"}'
-$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+1. Em `GET /customers`, copie o `customerId` de `cliente.a`. Em `GET /products`, localize **Caixa para envio** e copie `productId` e `currency`. Consulte `GET /stock` com esse produto e anote o saldo.
+2. Em `POST /orders`, envie o exemplo abaixo e copie o `id` do pedido retornado. Os IDs são do cadastro inicial. Se escolheu outro cliente ou produto, use os valores das consultas.
 
-$customers = Invoke-RestMethod "$api/customers" -Headers $headers
-$buyer = $customers | Where-Object username -eq 'cliente.a' | Select-Object -First 1
-$products = Invoke-RestMethod "$api/products" -Headers $headers
-$product = $products | Where-Object name -eq 'Caixa para envio' | Select-Object -First 1
-$stockUrl = "$api/stock?productId=$($product.productId)"
-Invoke-RestMethod $stockUrl -Headers $headers
-
-$body = @{
-    customerId = $buyer.customerId
-    currency = $product.currency
-    items = @(@{ productId = $product.productId; quantity = 2 })
-} | ConvertTo-Json -Depth 4
-$order = Invoke-RestMethod -Method Post -Uri "$api/orders" -Headers $headers -ContentType 'application/json' -Body $body
-$orderUrl = "$api/orders/$($order.id)"
-$order
-Invoke-RestMethod -Method Post -Uri "$orderUrl/confirm" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "$orderUrl/confirm" -Headers $headers
-Invoke-RestMethod $stockUrl -Headers $headers
-Invoke-RestMethod "$api/orders?customerId=$($buyer.customerId)&status=Confirmed&page=1&pageSize=20" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "$orderUrl/cancel" -Headers $headers
-Invoke-RestMethod -Method Post -Uri "$orderUrl/cancel" -Headers $headers
-Invoke-RestMethod $orderUrl -Headers $headers
-Invoke-RestMethod $stockUrl -Headers $headers
+```json
+{
+  "customerId": "c7d3f500-1cc0-4c3a-88f2-3a0acdc2e6a1",
+  "currency": "BRL",
+  "items": [{ "productId": "a3c94c63-4c60-4a83-87ba-6f97a261f101", "quantity": 2 }]
+}
 ```
 
-Em um banco novo, duas caixas a BRL 19,90 totalizam **BRL 39,80**. O saldo passa de **100 → 98 → 100**. Repetir a confirmação ou o cancelamento mantém o saldo daquela etapa. Já repetir `POST /orders` cria outro pedido. Para testar com um produto criado por você e alternar entre os dois papéis, execute em sequência o [roteiro de requisições HTTP](docs/OrderService.http).
+3. Execute `POST /orders/{id}/confirm` duas vezes e consulte o saldo. Depois, execute `POST /orders/{id}/cancel` duas vezes e consulte de novo. Em um banco novo, o total é **R$ 39,80** e o saldo passa de **100 para 98 e volta a 100**. Repetir a confirmação ou o cancelamento mantém o saldo daquela etapa.
+4. Consulte `GET /orders/{id}` para ver o cabeçalho, o total e os itens. No Aspire, abra **Traces**, procure a confirmação do serviço `nstech-api` e veja as operações no PostgreSQL.
 
-| Produto inicial | `productId` | Preço | Saldo inicial |
-|---|---|---|---|
-| Caixa para envio | `a3c94c63-4c60-4a83-87ba-6f97a261f101` | BRL 19,90 | 100 |
-| Embalagem reforçada | `a3c94c63-4c60-4a83-87ba-6f97a261f102` | BRL 5,00 | 1 |
-| Shipping kit | `a3c94c63-4c60-4a83-87ba-6f97a261f103` | USD 25,00 | 50 |
+## Testes e execução fora do Docker
 
-## Referência de endpoints
+Com o SDK .NET 10 instalado e o Docker ativo, execute `dotnet test` na raiz. Os testes de integração usam a mesma imagem PostgreSQL 17 da aplicação para criar um banco isolado. O Testcontainers usa a imagem auxiliar `testcontainers/ryuk` para limpar os contêineres da sessão. [Configuração do banco de testes](tests/Integration/PostgresFixture.cs)
 
-A [referência da API](docs/api.md) documenta as 23 operações de negócio, os endpoints operacionais, os parâmetros, as respostas e os erros. Os caminhos de negócio aceitam `/api/v1` como prefixo. Os aliases sem prefixo atendem o enunciado, por exemplo `POST /orders`.
+Para depurar **a API fora do Docker**, mantenha o banco e o painel nos contêineres e inicie o host local. O perfil de desenvolvimento usa o PostgreSQL em `localhost:5432`. [Configuração local](src/Host/appsettings.Development.json)
 
-| Grupo no Scalar | Operações |
-|---|---|
-| [Auth](docs/api.md#auth) | Emitir JWT |
-| [Users](docs/api.md#users) | Criar, listar, consultar, alterar e excluir contas |
-| [Customers](docs/api.md#customers) | Criar, listar, consultar, alterar e excluir clientes comerciais |
-| [Products](docs/api.md#products) | Criar, listar, consultar, alterar e retirar produtos do catálogo |
-| [Inventory e Currencies](docs/api.md#inventory-e-currencies) | Consultar saldo por produto e códigos de moeda |
-| [Orders](docs/api.md#orders) | Criar, confirmar, cancelar, obter detalhes e listar com paginação e filtros |
-
-## Estrutura da solução
-
-| Local | O que procurar |
-|---|---|
-| [src/Host](src/Host) | `Program.cs`, composição de dependências, rotas, segurança HTTP, telemetria e transações entre módulos |
-| [src/Modules/Identity](src/Modules/Identity) e [Customers](src/Modules/Customers) | Credenciais e emissão de tokens em Identity. Cadastros comerciais em Customers |
-| [src/Modules/Catalog](src/Modules/Catalog) e [Inventory](src/Modules/Inventory) | Preços em Catalog. Saldo e movimentos de reserva ou devolução em Inventory |
-| [src/Modules/Orders](src/Modules/Orders) | Criação, transições, consulta e controle de acesso aos pedidos |
-| [src/Shared](src/Shared) | Resultados, erros, contratos comuns e infraestrutura PostgreSQL |
-| [tests](tests) | Testes de domínio, aplicação, arquitetura e integração |
-| [docs/decisions.md](docs/decisions.md) | Motivos das escolhas, fluxo da rota ao commit, limites dos módulos e comportamento sob concorrência |
-
-Cada módulo organiza seu código em `Api`, `Application`, `Domain` e `Infrastructure`. A solução compila os cinco módulos em um serviço ASP.NET Core. Cada um administra seu próprio modelo EF Core no mesmo PostgreSQL.
-
-## Executar localmente e testar
-
-Com o SDK .NET 10 instalado, é possível usar o banco do Compose e executar o host pelo terminal. Se a API já estiver em Docker, libere primeiro a porta 8080.
-
-```powershell
+```sh
 docker compose stop api
-docker compose up -d db
-dotnet run --project src/Host --launch-profile http
+docker compose up -d db dashboard
+dotnet run --project src/Host --launch-profile http -e OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 -e OTEL_EXPORTER_OTLP_PROTOCOL=grpc
 ```
 
-Em outro terminal, execute a suíte a partir da pasta de `Nstech.slnx`.
+Se mudou a porta do banco para 5433 no `.env`, acrescente `-e "ConnectionStrings__Main=Host=localhost;Port=5433;Database=nstech;Username=nstech;Password=nstech-local-only"` ao comando `dotnet run`, ajustando a senha se necessário. O Compose lê o arquivo `.env`. O argumento `-e` configura o processo local da API nos três sistemas. [Referência do dotnet run](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-run#options)
 
-```powershell
-dotnet test
-```
+Para encerrar os serviços do Docker, execute `docker compose down`. O volume do PostgreSQL preserva os dados.
 
-Os testes de integração usam Testcontainers para iniciar PostgreSQL isolado. Mantenha o Docker disponível. A suíte cobre as regras de domínio, os limites entre módulos, as permissões, os contratos HTTP e a atomicidade das operações que movem estoque. Para executar apenas os testes de domínio, use `dotnet test tests/Domain/Nstech.Domain.Tests.csproj`.
+## Documentação
 
-## Configuração e observabilidade
-
-| Configuração | Uso |
-|---|---|
-| `NSTECH_API_PORT` e `NSTECH_DB_PORT` | Alteram as portas publicadas pelo Compose. Os padrões são 8080 e 5432. |
-| `NSTECH_DB_PASSWORD` | Senha para inicializar o banco do Compose. Volumes existentes conservam a credencial criada no PostgreSQL. |
-| `ConnectionStrings__Main` | Conexão do host. Dentro do Compose, a API usa o nome de serviço `db`. Fora dele, o perfil local usa `localhost`. |
-| `Jwt__SigningKey` | Chave em Base64 que decodifica para pelo menos 32 bytes. Exigida fora de Development. |
-| `Jwt__ExpirationMinutes` | Validade de 1 a 60 minutos. Padrão de 60. |
-| `Auth__SeedDemoUsers` e `ApiDocs__Enabled` | O perfil de desenvolvimento habilita as contas de demonstração e o Scalar. Os padrões gerais são `false`. |
-
-### Ativar o Aspire Dashboard
-
-O painel permite seguir uma chamada feita no Scalar até o PostgreSQL. Por exemplo, ao confirmar um pedido é possível ver a duração da requisição e das operações no banco. Os logs JSON da API também estão disponíveis em `docker compose logs api`. [Por que escolhemos o Aspire Dashboard](docs/decisions.md#por-que-usar-o-aspire-dashboard)
-
-Na pasta do projeto, execute os comandos no **mesmo terminal PowerShell**. O primeiro define para onde a API envia a telemetria. O segundo inicia o painel e aplica essa configuração à API, inclusive se ela já estiver em execução.
-
-```powershell
-$env:NSTECH_OTLP_ENDPOINT = 'http://dashboard:18889'
-docker compose --profile observability up -d
-docker compose --profile observability ps
-Invoke-RestMethod http://localhost:8080/health/ready
-```
-
-Aguarde o serviço `dashboard` aparecer em execução e a API responder `Healthy`. Abra [Traces](http://localhost:18888/traces), procure o serviço `nstech-api` e a requisição que acabou de fazer. A exportação ocorre em lotes e pode levar alguns segundos. Para acompanhar um pedido específico, execute a consulta ou confirmação no Scalar e abra o trace correspondente. Se a API de desenvolvimento foi recriada, faça novo login no Scalar.
-
-O navegador usa a porta **18888**. A API no Compose exporta por gRPC para `http://dashboard:18889`, na rede interna do Docker. Para exportar da API executada fora do Compose, configure `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` e `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` no terminal da API.
-
-| Sintoma | Como verificar |
-|---|---|
-| A API ainda não responde | Veja `docker compose ps` e `docker compose logs api db`. Aguarde `/health/ready` retornar `Healthy`. |
-| A porta 18888 não abre | Ative o perfil acima. Confira a porta publicada com `docker compose --profile observability port dashboard 18888` e consulte `docker compose --profile observability logs --tail 50 dashboard`. |
-| O painel abre, mas não mostra requisições | Confira a variável `NSTECH_OTLP_ENDPOINT` no terminal que executa o Compose, reaplique o comando de inicialização acima e faça uma nova chamada à API. |
-| Uma rota retorna `401` | Entre novamente, copie o novo `accessToken` e confira o cabeçalho Bearer. |
-| Uma rota retorna `403` | Confira o papel e o `customerId` da conta. A confirmação do pedido exige Admin. |
-| A confirmação retorna `422 stock.insufficient` | Consulte `GET /stock?productId=...`. Outro pedido pode ter consumido o saldo após a criação. |
-| Uma chamada retorna `429` | Consulte `Retry-After` na resposta antes de tentar outra vez. |
+- [Referência da API](docs/api.md) — endpoints, permissões, filtros e erros.
+- [Requisições HTTP executáveis](docs/OrderService.http) — login, cadastros e ciclo completo do pedido.
+- [Decisões técnicas](docs/decisions.md) — estrutura dos módulos, reserva de estoque, concorrência e escolha do Aspire.

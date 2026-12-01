@@ -13,7 +13,7 @@ O [README](../README.md) contém a instalação, as credenciais de teste e um pe
 | Estoque baixado na confirmação | Criar um pedido valida a disponibilidade e permite deixá-lo pendente. Como outros pedidos também podem estar pendentes, a confirmação precisa verificar o saldo novamente. |
 | PostgreSQL real nos testes de integração | Migrations, chaves estrangeiras, transações entre contextos, isolamento e concorrência por `xmin` dependem do comportamento do provedor. Testcontainers cria o banco de teste. |
 
-O escopo mínimo do enunciado inclui login JWT, as cinco operações de pedido, persistência, testes e execução por Docker. Os cadastros de usuários, clientes e produtos, as consultas de saldo e moedas e o Scalar permitem que o avaliador monte seus próprios cenários. O Aspire Dashboard é opcional.
+O escopo mínimo do enunciado inclui login JWT, as cinco operações de pedido, persistência, testes e execução por Docker. Os cadastros de usuários, clientes e produtos, as consultas de saldo e moedas e o Scalar permitem que o avaliador monte seus próprios cenários. O Compose também inicia o Aspire Dashboard para acompanhar as chamadas desde o primeiro pedido.
 
 ## Estrutura
 
@@ -148,13 +148,13 @@ O cadastro de produto grava no Catálogo e abre o saldo em Estoque na mesma tran
 
 ## Por que usar o Aspire Dashboard
 
-Durante a avaliação, uma confirmação de pedido passa pela API, consulta o pedido, verifica o saldo e grava em dois módulos. O tempo total exibido pelo Scalar não mostra quanto dessa requisição foi gasto no PostgreSQL. Escolhemos o **Aspire Dashboard em um contêiner local** para visualizar esse percurso. Ele recebe os dados de OpenTelemetry por OTLP e reúne traces, logs estruturados e métricas em uma interface. O Docker Compose já inicia os serviços do projeto, então basta acrescentar o painel ao perfil de observabilidade. [Guia oficial do painel standalone](https://aspire.dev/dashboard/standalone/)
+Durante a confirmação de um pedido, a API consulta o pedido e o saldo e grava em dois módulos. Escolhemos o **Aspire Dashboard em um contêiner local** para mostrar quanto dessa requisição foi gasto no PostgreSQL. O painel recebe traces, logs estruturados e métricas por OTLP. Ele inicia por padrão no Compose para que o avaliador possa abrir o primeiro trace logo após testar a API no Scalar. A API envia telemetria por gRPC para `http://dashboard:18889` e o navegador acessa o painel pela porta 18888. [Guia oficial do painel standalone](https://aspire.dev/dashboard/standalone/)
 
 **De onde vêm os dados.** No startup, `AddHostTelemetry()` registra o serviço `nstech-api`, a instrumentação do ASP.NET Core e a do Npgsql. O ASP.NET Core abre o trace quando recebe a requisição. As operações do Npgsql aparecem como etapas desse mesmo trace. Com o destino OTLP configurado, o exportador envia os sinais em lotes para o dashboard. As métricas incluem dados do runtime e do limitador de requisições. [Configuração da telemetria no host](../src/Host/Telemetry.cs)
 
 **Exemplo na entrevista.** Confirme um pedido `Placed` no Scalar e abra a requisição em **Traces**. Compare a duração total com a das operações no banco. Repita a confirmação e observe a leitura do pedido já confirmado. A primeira chamada movimenta estoque e a segunda retorna o estado persistido. Para verificar a quantidade efetivamente gravada, consulte `GET /stock?productId=...`. Os testes de integração verificam o saldo e o rollback sob concorrência. [Fluxo da confirmação](#exemplo-de-confirmação-no-código)
 
-**Escopo da decisão.** O painel é um recurso de diagnóstico de desenvolvimento. A execução padrão precisa apenas de API e PostgreSQL. Quem ativa o perfil acrescenta um contêiner e o custo de exportação dos sinais. O painel mantém uma quantidade limitada de telemetria em memória e, ao reiniciar, começa um novo histórico. Os dados de negócio permanecem no volume do PostgreSQL. O Compose permite acesso anônimo ao painel local e publica suas portas no endereço de loopback. O login JWT continua protegendo as rotas de negócio. [Configuração e limites do Dashboard 13.1](https://github.com/dotnet/aspire/blob/v13.1.0/src/Aspire.Dashboard/README.md) · [Como ativar no projeto](../README.md#ativar-o-aspire-dashboard)
+O painel acrescenta um contêiner e guarda um histórico limitado em memória. Reiniciá-lo descarta a telemetria anterior. Os dados de negócio permanecem no volume do PostgreSQL. A prontidão da API depende do banco e permite que os pedidos continuem funcionando durante uma indisponibilidade do painel. O acesso anônimo ao painel está restrito às portas publicadas em loopback. As rotas de negócio usam JWT. [Configuração e limites do Dashboard 13.1](https://github.com/dotnet/aspire/blob/v13.1.0/src/Aspire.Dashboard/README.md) · [Endereços e inicialização](../README.md#3-suba-os-serviços-e-abra-o-scalar)
 
 ## Operação e testes
 
@@ -169,7 +169,7 @@ O histórico das migrations de contas fica em `identity.__ef_migrations_history`
 | Cliente sem login, exclusão com vínculos, preço histórico e arquivamento de produtos | [CustomerAndProductApiTests.cs](../tests/Integration/CustomerAndProductApiTests.cs) |
 | Transações com PostgreSQL e limites de dependência entre módulos | [PostgresTransactionTests.cs](../tests/Integration/PostgresTransactionTests.cs) e [ModuleBoundariesTests.cs](../tests/Architecture/ModuleBoundariesTests.cs) |
 
-- `docker compose up --build` inicia API e PostgreSQL. O host aplica as migrations de Identidade e as migrations comerciais no startup.
+- `docker compose up --build` inicia API, PostgreSQL e Aspire Dashboard. O host aplica as migrations de Identidade e as migrations comerciais no startup.
 - O [README](../README.md) cobre execução local e Docker, contas de demonstração, login, criação, consultas, confirmação e cancelamento. O [arquivo HTTP](OrderService.http) reúne as requisições.
 - As rotas do enunciado e as equivalentes em `/api/v1` usam os mesmos handlers. O OpenAPI documenta as rotas versionadas.
 - O OpenTelemetry do host registra traces HTTP e PostgreSQL e métricas de duração HTTP e runtime. Erros de negócio chegam ao span da requisição com `nstech.error.code`. Logs estruturados saem no console e podem ser exportados via OTLP.

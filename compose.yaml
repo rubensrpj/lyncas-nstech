@@ -28,11 +28,11 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Main: "Host=db;Database=nstech;Username=nstech;Password=${NSTECH_DB_PASSWORD:-nstech-local-only}"
       Auth__SeedDemoUsers: "true"
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${NSTECH_OTLP_ENDPOINT:-}
+      Jwt__ExpirationMinutes: "${Jwt__ExpirationMinutes:-60}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${NSTECH_OTLP_ENDPOINT:-http://dashboard:18889}
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
 
   dashboard:
-    profiles: [observability]
     image: mcr.microsoft.com/dotnet/aspire-dashboard:13.1
     environment:
       DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
